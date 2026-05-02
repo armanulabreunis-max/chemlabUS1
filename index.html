@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ChemLab 3D</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #050a12;
+    font-family: 'Share Tech Mono', monospace;
+    overflow: hidden;
+    color: #7efff5;
+  }
+
+  #canvas-container {
+    position: fixed; inset: 0;
+  }
+
+  canvas { display: block; }
+
+  /* HUD */
+  #hud {
+    position: fixed; inset: 0; pointer-events: none;
+    z-index: 10;
+  }
+
+  #title {
+    position: absolute; top: 18px; left: 50%; transform: translateX(-50%);
+    font-family: 'Orbitron', sans-serif; font-weight: 900;
+    font-size: 1.3rem; letter-spacing: 0.25em;
+    color: #7efff5;
+    text-shadow: 0 0 20px #7efff5, 0 0 40px #00b8d4;
+    white-space: nowrap;
+  }
+
+  #status-bar {
+    position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%);
+    background: rgba(0,20,30,0.82);
+    border: 1px solid #1a4a5a;
+    padding: 8px 22px; border-radius: 4px;
+    font-size: 0.78rem; color: #7efff5;
+    letter-spacing: 0.08em;
+    text-shadow: 0 0 8px #7efff5;
+    transition: all 0.3s;
+    min-width: 280px; text-align: center;
+  }
+
+  /* Substance panels */
+  .panel {
+    position: absolute;
+    background: rgba(5,15,25,0.88);
+    border: 1px solid #1a4a5a;
+    border-radius: 6px;
+    padding: 10px 8px;
+    pointer-events: all;
+    backdrop-filter: blur(6px);
+    min-width: 110px;
+  }
+
+  .panel-title {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 0.6rem; font-weight: 700;
+    letter-spacing: 0.2em;
+    margin-bottom: 8px; text-align: center;
+    padding-bottom: 6px;
+    border-bottom: 1px solid #1a4a5a;
+  }
+
+  .btn {
+    display: block; width: 100%;
+    background: rgba(0,30,50,0.6);
+    border: 1px solid #1a4a5a;
+    color: #7efff5; font-family: 'Share Tech Mono', monospace;
+    font-size: 0.68rem; padding: 5px 6px;
+    margin: 3px 0; border-radius: 3px;
+    cursor: pointer; text-align: left;
+    transition: all 0.18s;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+
+  .btn:hover {
+    border-color: currentColor;
+    box-shadow: 0 0 8px currentColor;
+    transform: translateX(2px);
+  }
+
+  .btn:disabled {
+    opacity: 0.35; cursor: not-allowed; transform: none;
+  }
+
+  .btn.acid { color: #ff6b35; border-color: #5a2010; }
+  .btn.acid:hover { background: rgba(80,20,0,0.5); }
+  .btn.base { color: #5dbbff; border-color: #103a5a; }
+  .btn.base:hover { background: rgba(0,30,80,0.5); }
+  .btn.salt { color: #d4a843; border-color: #4a3810; }
+  .btn.salt:hover { background: rgba(60,40,0,0.5); }
+  .btn.water { color: #a8e6ff; border-color: #1a3a5a; }
+  .btn.water:hover { background: rgba(0,40,80,0.5); }
+  .btn.element { color: #b8ffd0; border-color: #1a4a2a; }
+  .btn.element:hover { background: rgba(0,50,20,0.5); }
+
+  /* Panel positions */
+  #panel-acids { top: 50%; transform: translateY(-50%); left: 12px; }
+  #panel-bases { top: 50%; transform: translateY(-50%); right: 12px; }
+  #panel-salts { bottom: 80px; left: 50%; transform: translateX(-50%); min-width: 480px; }
+  #panel-salts .btn { display: inline-block; width: auto; margin: 2px; }
+  #panel-water { top: 80px; left: 14%; }
+  #panel-elements { top: 80px; right: 14%; }
+
+  #reaction-display {
+    position: absolute; top: 65px; left: 50%; transform: translateX(-50%);
+    background: rgba(0,10,20,0.9); border: 1px solid;
+    padding: 8px 20px; border-radius: 4px;
+    font-size: 0.72rem; text-align: center;
+    opacity: 0; transition: opacity 0.5s;
+    pointer-events: none; min-width: 260px;
+  }
+
+  #beaker-contents {
+    position: absolute; top: 50%; right: 14%;
+    transform: translateY(-50%);
+    background: rgba(5,15,25,0.88);
+    border: 1px solid #1a4a5a; border-radius: 6px;
+    padding: 8px 12px; font-size: 0.65rem;
+    min-width: 100px;
+  }
+
+  #beaker-contents h4 {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 0.55rem; margin-bottom: 6px;
+    color: #7efff5; letter-spacing: 0.15em;
+    border-bottom: 1px solid #1a4a5a; padding-bottom: 4px;
+  }
+
+  .content-item { margin: 2px 0; font-size: 0.63rem; }
+
+  #clear-btn {
+    position: absolute; top: 14px; right: 14px;
+    background: rgba(60,10,10,0.7); border: 1px solid #5a1a1a;
+    color: #ff6b6b; font-family: 'Share Tech Mono', monospace;
+    font-size: 0.7rem; padding: 6px 14px; border-radius: 3px;
+    cursor: pointer; pointer-events: all; letter-spacing: 0.1em;
+    transition: all 0.2s;
+  }
+  #clear-btn:hover { background: rgba(100,20,20,0.8); box-shadow: 0 0 10px #ff4444; }
+
+  .scan-line {
+    position: fixed; inset: 0; pointer-events: none; z-index: 100;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,255,200,0.015) 2px, rgba(0,255,200,0.015) 4px);
+    animation: flicker 8s infinite;
+  }
+  @keyframes flicker {
+    0%,100%{opacity:1} 92%{opacity:1} 93%{opacity:0.97} 94%{opacity:1} 97%{opacity:0.98}
+  }
+  #credit {
+    position: absolute;
+    bottom: 12px;
+    right: 20px;
+    font-size: 0.7rem;
+    color: #ffffff;
+    letter-spacing: 0.1em;
+    pointer-events: none;
+    text-transform: uppercase;
+  }
+
+</style>
+</head>
+<body>
+
+<div id="canvas-container"></div>
+<div class="scan-line"></div>
+
+<div id="hud">
+  <div id="title">⚗ CHEMLAB · 3D SIMULATION ⚗</div>
+  <button id="clear-btn">CLEAR BEAKER</button>
+   <div id="credit">Made by EducationED UFAGS Project 2014</div>
+
+  <!-- Acids panel -->
+  <div class="panel" id="panel-acids">
+    <div class="panel-title" style="color:#ff6b35">ACIDS</div>
+  </div>
+
+  <!-- Bases panel -->
+  <div class="panel" id="panel-bases">
+    <div class="panel-title" style="color:#5dbbff">BASES</div>
+  </div>
+
+  <!-- Salts panel -->
+  <div class="panel" id="panel-salts">
+    <div class="panel-title" style="color:#d4a843">SALTS</div>
+  </div>
+
+  <!-- Water panel -->
+  <div class="panel" id="panel-water">
+    <div class="panel-title" style="color:#a8e6ff">WATER</div>
+  </div>
+
+  <!-- Elements panel -->
+  <div class="panel" id="panel-elements">
+    <div class="panel-title" style="color:#b8ffd0">ELEMENTS</div>
+  </div>
+
+  <!-- Reaction display -->
+  <div id="reaction-display"></div>
+
+  <!-- Beaker contents -->
+  <div id="beaker-contents" style="display:none">
+    <h4>BEAKER</h4>
+    <div id="contents-list"></div>
+  </div>
+
+  <div id="status-bar">SELECT A SUBSTANCE TO ADD TO THE BEAKER</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ── SUBSTANCE DATABASE ─────────────────────────────────────────────────────
+const SUBSTANCES = {
+  acids: [
+    { id:'hcl',   name:'HCl',    label:'Hydrochloric Acid', color:0xff9900, ph:-1 },
+    { id:'h2so4', name:'H₂SO₄',  label:'Sulfuric Acid',    color:0xffcc00, ph:-3 },
+    { id:'hno3',  name:'HNO₃',   label:'Nitric Acid',      color:0xffdd55, ph:-1 },
+    { id:'hf',    name:'HF',     label:'Hydrofluoric Acid',color:0xff8800, ph:3 },
+    { id:'hbr',   name:'HBr',    label:'Hydrobromic Acid', color:0xff6600, ph:-1 },
+    { id:'h3po4', name:'H₃PO₄',  label:'Phosphoric Acid',  color:0xffa500, ph:2 },
+    { id:'ch3cooh',name:'CH₃COOH',label:'Acetic Acid',     color:0xffe0a0, ph:4 },
+    { id:'h2co3', name:'H₂CO₃',  label:'Carbonic Acid',    color:0xffeecc, ph:6 },
+    { id:'hclo4', name:'HClO₄',  label:'Perchloric Acid',  color:0xffaa44, ph:-3 },
+    { id:'h2s',   name:'H₂S',    label:'Hydrosulfuric Acid',color:0xffdd88,ph:4 },
+  ],
+  bases: [
+    { id:'naoh',  name:'NaOH',   label:'Sodium Hydroxide', color:0x3399ff, ph:14 },
+    { id:'koh',   name:'KOH',    label:'Potassium Hydroxide',color:0x44aaff,ph:14},
+    { id:'nh3',   name:'NH₃',    label:'Ammonia',          color:0x88ccff, ph:11 },
+    { id:'ca_oh2',name:'Ca(OH)₂',label:'Calcium Hydroxide',color:0x99ddff, ph:12},
+    { id:'mg_oh2',name:'Mg(OH)₂',label:'Magnesium Hydroxide',color:0xaaddff,ph:10},
+    { id:'lioh',  name:'LiOH',   label:'Lithium Hydroxide',color:0x55bbff, ph:13},
+    { id:'ba_oh2',name:'Ba(OH)₂',label:'Barium Hydroxide', color:0x66ccff, ph:13},
+    { id:'na2co3',name:'Na₂CO₃', label:'Sodium Carbonate', color:0x77bbff, ph:11},
+    { id:'na3po4',name:'Na₃PO₄', label:'Sodium Phosphate', color:0x88bbee, ph:12},
+    { id:'fe_oh3',name:'Fe(OH)₃',label:'Iron(III) Hydroxide',color:0x9988ff,ph:9},
+  ],
+  salts: [
+    { id:'nacl',  name:'NaCl',   label:'Table Salt',       color:0xffd700, dissolves:true },
+    { id:'kcl',   name:'KCl',    label:'Potassium Chloride',color:0xffcc44,dissolves:true },
+    { id:'cuso4', name:'CuSO₄',  label:'Copper Sulfate',   color:0x4488ff, dissolves:true },
+    { id:'fecl3', name:'FeCl₃',  label:'Iron(III) Chloride',color:0xcc6600,dissolves:true },
+    { id:'agno3', name:'AgNO₃',  label:'Silver Nitrate',   color:0xdddddd, dissolves:false },
+    { id:'baso4', name:'BaSO₄',  label:'Barium Sulfate',   color:0xffffff, dissolves:false },
+    { id:'caso4', name:'CaSO₄',  label:'Calcium Sulfate',  color:0xeeddcc, dissolves:false },
+    { id:'mnso4', name:'MnSO₄',  label:'Manganese Sulfate',color:0xff99cc, dissolves:true },
+    { id:'znso4', name:'ZnSO₄',  label:'Zinc Sulfate',     color:0xaaffaa, dissolves:true },
+    { id:'na2so4',name:'Na₂SO₄', label:'Sodium Sulfate',   color:0xffeeaa, dissolves:true },
+  ],
+  water: [
+    { id:'h2o',   name:'H₂O',   label:'Distilled Water',  color:0x88ddff },
+  ],
+  elements: [
+    { id:'fe',    name:'Fe',    label:'Iron',             color:0x888899, metallic:true },
+    { id:'cu',    name:'Cu',    label:'Copper',           color:0xdd7722, metallic:true },
+    { id:'zn',    name:'Zn',    label:'Zinc',             color:0xaabbcc, metallic:true },
+    { id:'na_el', name:'Na',    label:'Sodium Metal',     color:0xddddbb, metallic:true },
+    { id:'mg_el', name:'Mg',    label:'Magnesium',        color:0xeeeedd, metallic:true },
+  ],
+};
+
+// ── REACTION RULES ──────────────────────────────────────────────────────────
+const REACTIONS = [
+  { requires:['hcl','naoh'],   name:'Neutralization',   resultColor:0xffffff, gas:false,  glow:0x00ffaa, desc:'HCl + NaOH → NaCl + H₂O  [Neutralization]' },
+  { requires:['h2so4','naoh'], name:'Strong Neutralize', resultColor:0xf0f0ff, gas:false,  glow:0x00ffcc, desc:'H₂SO₄ + 2NaOH → Na₂SO₄ + 2H₂O' },
+  { requires:['hcl','zn'],     name:'H₂ Evolution',     resultColor:0x88ff88, gas:true,   glow:0x88ff00, desc:'Zn + 2HCl → ZnCl₂ + H₂↑  [Gas evolved!]' },
+  { requires:['hcl','fe'],     name:'Iron Dissolution',  resultColor:0xffaa66, gas:true,   glow:0xff8800, desc:'Fe + 2HCl → FeCl₂ + H₂↑' },
+  { requires:['h2so4','cu'],   name:'Copper Reaction',   resultColor:0x4488ff, gas:true,   glow:0x0044ff, desc:'Cu + H₂SO₄(conc) → CuSO₄ + SO₂↑ + H₂O' },
+  { requires:['hno3','cu'],    name:'Nitric Reaction',   resultColor:0x4444ff, gas:true,   glow:0xff4400, desc:'3Cu + 8HNO₃ → 3Cu(NO₃)₂ + 2NO↑ + 4H₂O' },
+  { requires:['nh3','hcl'],    name:'Ammonium Chloride', resultColor:0xeeeeff, gas:false,  glow:0x88aaff, desc:'NH₃ + HCl → NH₄Cl  [White smoke]' },
+  { requires:['na_el','h2o'],  name:'Na+Water Explosion',resultColor:0xffff88, gas:true,   glow:0xffff00, desc:'2Na + 2H₂O → 2NaOH + H₂↑  [Exothermic!]' },
+  { requires:['h2co3','naoh'], name:'Fizz Reaction',     resultColor:0xaaffff, gas:true,   glow:0x00ffff, desc:'H₂CO₃ + 2NaOH → Na₂CO₃ + 2H₂O + CO₂↑' },
+  { requires:['cuso4','fe'],   name:'Displacement',      resultColor:0xdd7722, gas:false,  glow:0xff6600, desc:'Fe + CuSO₄ → FeSO₄ + Cu  [Displacement]' },
+  { requires:['h2so4','nacl'], name:'HCl Gas',           resultColor:0xffff99, gas:true,   glow:0xffff44, desc:'NaCl + H₂SO₄ → NaHSO₄ + HCl↑' },
+  { requires:['agno3','hcl'],  name:'AgCl Precipitate',  resultColor:0xfafafa, gas:false,  glow:0xffffff, desc:'AgNO₃ + HCl → AgCl↓ + HNO₃  [White ppt]' },
+];
+
+// ── THREE.JS SETUP ──────────────────────────────────────────────────────────
+const container = document.getElementById('canvas-container');
+const renderer = new THREE.WebGLRenderer({ antialias:true, alpha:false });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.setClearColor(0x050a12);
+container.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x050a12, 0.04);
+
+const camera = new THREE.PerspectiveCamera(55, window.innerWidth/window.innerHeight, 0.1, 100);
+camera.position.set(0, 3.5, 7);
+camera.lookAt(0, 0.5, 0);
+
+// ── LIGHTS ──────────────────────────────────────────────────────────────────
+const ambient = new THREE.AmbientLight(0x112233, 0.8);
+scene.add(ambient);
+
+const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
+dirLight.position.set(5, 10, 5);
+dirLight.castShadow = true;
+scene.add(dirLight);
+
+const pointLight1 = new THREE.PointLight(0x00b8d4, 1.5, 12);
+pointLight1.position.set(-3, 3, 2);
+scene.add(pointLight1);
+
+const pointLight2 = new THREE.PointLight(0x0044ff, 1.0, 10);
+pointLight2.position.set(3, 2, -2);
+scene.add(pointLight2);
+
+const beakerGlow = new THREE.PointLight(0x7efff5, 0.8, 5);
+beakerGlow.position.set(0, 1.5, 0);
+scene.add(beakerGlow);
+
+// ── ROOM / FLOOR ──────────────────────────────────────────────────────────
+const floorGeo = new THREE.PlaneGeometry(30, 30);
+const floorMat = new THREE.MeshStandardMaterial({
+  color:0x05111a, roughness:0.9, metalness:0.1,
+});
+const floor = new THREE.Mesh(floorGeo, floorMat);
+floor.rotation.x = -Math.PI/2;
+floor.position.y = -1.5;
+floor.receiveShadow = true;
+scene.add(floor);
+
+// Grid
+const gridHelper = new THREE.GridHelper(20, 40, 0x0a2030, 0x0a2030);
+gridHelper.position.y = -1.49;
+scene.add(gridHelper);
+
+// ── LAB TABLE ──────────────────────────────────────────────────────────────
+function makeTable() {
+  const g = new THREE.Group();
+  const topGeo = new THREE.BoxGeometry(4.5, 0.12, 2.5);
+  const topMat = new THREE.MeshStandardMaterial({ color:0x1a3344, roughness:0.4, metalness:0.3 });
+  const top = new THREE.Mesh(topGeo, topMat);
+  top.position.y = -0.06; top.castShadow = true; top.receiveShadow = true;
+  g.add(top);
+
+  // Edge glow strip
+  const edgeGeo = new THREE.BoxGeometry(4.52, 0.04, 2.52);
+  const edgeMat = new THREE.MeshStandardMaterial({ color:0x00b8d4, emissive:0x00b8d4, emissiveIntensity:0.6, roughness:0.2 });
+  const edge = new THREE.Mesh(edgeGeo, edgeMat);
+  edge.position.y = -0.12;
+  g.add(edge);
+
+  const legMat = new THREE.MeshStandardMaterial({ color:0x0d2030, roughness:0.5, metalness:0.5 });
+  const legPos = [[1.9,1.0],[1.9,-1.0],[-1.9,1.0],[-1.9,-1.0]];
+  legPos.forEach(([x,z])=>{
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.12,1.4,0.12), legMat);
+    leg.position.set(x, -0.78, z); leg.castShadow = true;
+    g.add(leg);
+  });
+  g.position.y = 0;
+  return g;
+}
+const table = makeTable();
+scene.add(table);
+
+// ── BEAKER ─────────────────────────────────────────────────────────────────
+function makeBeaker() {
+  const g = new THREE.Group();
+
+  // Outer shell (transparent glass)
+  const outerGeo = new THREE.CylinderGeometry(0.52, 0.45, 1.6, 32, 1, true);
+  const glassMat = new THREE.MeshPhysicalMaterial({
+    color:0x88ddff, transparent:true, opacity:0.18,
+    roughness:0.05, metalness:0.0,
+    side:THREE.DoubleSide,
+    envMapIntensity:1.0,
+  });
+  const outer = new THREE.Mesh(outerGeo, glassMat);
+  g.add(outer);
+
+  // Bottom
+  const botGeo = new THREE.CylinderGeometry(0.45, 0.45, 0.04, 32);
+  const bot = new THREE.Mesh(botGeo, glassMat.clone());
+  bot.position.y = -0.78;
+  g.add(bot);
+
+  // Rim
+  const rimGeo = new THREE.TorusGeometry(0.52, 0.025, 8, 32);
+  const rimMat = new THREE.MeshStandardMaterial({ color:0xaaddff, roughness:0.2, metalness:0.3 });
+  const rim = new THREE.Mesh(rimGeo, rimMat);
+  rim.position.y = 0.8;
+  g.add(rim);
+
+  // Spout
+  const spoutGeo = new THREE.BoxGeometry(0.18, 0.12, 0.12);
+  const spout = new THREE.Mesh(spoutGeo, rimMat);
+  spout.position.set(0.54, 0.78, 0);
+  g.add(spout);
+
+  // Graduation marks
+  for(let i=0;i<5;i++){
+    const markGeo = new THREE.BoxGeometry(0.08,0.015,0.015);
+    const markMat = new THREE.MeshStandardMaterial({ color:0x88bbcc, emissive:0x88bbcc, emissiveIntensity:0.3 });
+    const mark = new THREE.Mesh(markGeo, markMat);
+    mark.position.set(0.54, -0.5 + i*0.3, 0);
+    g.add(mark);
+  }
+
+  g.position.set(0, 0.88, 0);
+  return g;
+}
+const beaker = makeBeaker();
+scene.add(beaker);
+
+// ── LIQUID LAYERS IN BEAKER ─────────────────────────────────────────────────
+const MAX_LIQUIDS = 5;
+const LAYER_HEIGHT = 0.28;
+const LAYER_BOTTOM = -0.72; // relative to beaker
+const liquidLayers = [];
+const solidObjects = [];
+
+function addLiquidLayer(color, alpha=0.75) {
+  const idx = liquidLayers.length;
+  if(idx >= MAX_LIQUIDS) return null;
+
+  const yPos = LAYER_BOTTOM + idx * LAYER_HEIGHT + LAYER_HEIGHT/2;
+  const radius = 0.42 - idx * 0.005;
+
+  const geo = new THREE.CylinderGeometry(radius, radius, 0.01, 32);
+  const mat = new THREE.MeshPhysicalMaterial({
+    color, transparent:true, opacity:0,
+    roughness:0.1, metalness:0.0,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(0, yPos, 0);
+  mesh.userData.targetY = yPos;
+  mesh.userData.targetHeight = LAYER_HEIGHT - 0.02;
+  mesh.userData.targetOpacity = alpha;
+  beaker.add(mesh);
+  liquidLayers.push(mesh);
+  return mesh;
+}
+
+function addSolidObject(color) {
+  const types = [
+    new THREE.DodecahedronGeometry(0.09, 0),
+    new THREE.OctahedronGeometry(0.1, 0),
+    new THREE.TetrahedronGeometry(0.1, 0),
+  ];
+  const geo = types[Math.floor(Math.random() * types.length)];
+  const mat = new THREE.MeshStandardMaterial({
+    color, roughness:0.7, metalness:0.8,
+    envMapIntensity:1.0
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  const angle = Math.random() * Math.PI * 2;
+  const r = Math.random() * 0.22;
+  const baseY = LAYER_BOTTOM + solidObjects.length * 0.18;
+  mesh.position.set(Math.cos(angle)*r, baseY, Math.sin(angle)*r);
+  mesh.rotation.set(Math.random()*2, Math.random()*2, Math.random()*2);
+  mesh.userData.rotSpeed = (Math.random()-0.5)*0.02;
+  beaker.add(mesh);
+  solidObjects.push(mesh);
+  return mesh;
+}
+
+// ── BUBBLE SYSTEM (lightweight) ─────────────────────────────────────────────
+const bubbles = [];
+function spawnBubble() {
+  if(bubbles.length > 30) return;
+  const geo = new THREE.SphereGeometry(0.02 + Math.random()*0.03, 6, 6);
+  const mat = new THREE.MeshPhysicalMaterial({
+    color:0xffffff, transparent:true, opacity:0.35,
+    roughness:0, metalness:0,
+  });
+  const b = new THREE.Mesh(geo, mat);
+  const angle = Math.random()*Math.PI*2;
+  const r = Math.random()*0.3;
+  b.position.set(Math.cos(angle)*r, -0.3, Math.sin(angle)*r);
+  b.userData.speed = 0.015 + Math.random()*0.02;
+  b.userData.life = 0;
+  b.userData.maxLife = 80 + Math.random()*60;
+  beaker.add(b);
+  bubbles.push(b);
+}
+
+// ── VAPOR/SMOKE SYSTEM ─────────────────────────────────────────────────────
+const vapors = [];
+function spawnVapor(color=0xaaffcc) {
+  if(vapors.length > 20) return;
+  const geo = new THREE.SphereGeometry(0.06 + Math.random()*0.08, 5, 5);
+  const mat = new THREE.MeshStandardMaterial({
+    color, transparent:true, opacity:0.25,
+    roughness:1,
+  });
+  const v = new THREE.Mesh(geo, mat);
+  const angle = Math.random()*Math.PI*2;
+  v.position.set(Math.cos(angle)*0.2, 1.0, Math.sin(angle)*0.2);
+  v.userData.vel = new THREE.Vector3((Math.random()-0.5)*0.008, 0.018+Math.random()*0.015, (Math.random()-0.5)*0.008);
+  v.userData.life = 0;
+  v.userData.maxLife = 120+Math.random()*80;
+  beaker.add(v);
+  vapors.push(v);
+}
+
+// ── REACTION GLOW ──────────────────────────────────────────────────────────
+let reactionActive = false;
+let reactionTimer = 0;
+let vaporTimer = 0;
+let vaporColor = 0xaaffcc;
+let reactionGlowColor = 0x00ffaa;
+
+// ── FLYING LIQUID ANIMATION ─────────────────────────────────────────────────
+const flyingObjects = [];
+
+function launchSubstance(substance, type) {
+  // Starting position: off-screen based on type
+  const startPositions = {
+    acids:   new THREE.Vector3(-6, 2.5, 0),
+    bases:   new THREE.Vector3(6, 2.5, 0),
+    salts:   new THREE.Vector3(0, -3, 3),
+    water:   new THREE.Vector3(-3, 4, -2),
+    elements:new THREE.Vector3(3, 4, -2),
+  };
+
+  const start = startPositions[type].clone();
+  // End: just above beaker opening
+  const end = new THREE.Vector3(
+    (Math.random()-0.5)*0.1,
+    beaker.position.y + 1.0,
+    (Math.random()-0.5)*0.1
+  );
+
+  let obj;
+  if(type === 'elements') {
+    const geo = new THREE.DodecahedronGeometry(0.12, 0);
+    const mat = new THREE.MeshStandardMaterial({ color: substance.color, roughness:0.6, metalness:0.9 });
+    obj = new THREE.Mesh(geo, mat);
+  } else {
+    const geo = new THREE.SphereGeometry(0.12, 10, 10);
+    const mat = new THREE.MeshPhysicalMaterial({
+      color: substance.color, transparent:true, opacity:0.8,
+      roughness:0.2, metalness:0,
+    });
+    obj = new THREE.Mesh(geo, mat);
+  }
+
+  obj.position.copy(start);
+  scene.add(obj);
+
+  flyingObjects.push({
+    mesh: obj,
+    start: start.clone(),
+    end: end.clone(),
+    t: 0,
+    speed: 0.018,
+    type,
+    substance,
+    done: false,
+  });
+}
+
+// ── BEAKER STATE ────────────────────────────────────────────────────────────
+const beakerContents = []; // {id, name, type, color}
+
+function checkReactions() {
+  const ids = beakerContents.map(s=>s.id);
+  for(const rule of REACTIONS) {
+    if(rule.requires.every(r => ids.includes(r))) {
+      return rule;
+    }
+  }
+  return null;
+}
+
+function triggerReaction(rule) {
+  if(reactionActive) return;
+  reactionActive = true;
+  reactionTimer = 600; // 10s @ 60fps
+  reactionGlowColor = rule.glow;
+  if(rule.gas) {
+    vaporTimer = 300; // 5s
+    vaporColor = rule.glow;
+  }
+
+  // Change all liquid colors
+  liquidLayers.forEach(l => {
+    l.material.color.setHex(rule.resultColor);
+    l.material.emissive = new THREE.Color(rule.glow);
+    l.material.emissiveIntensity = 0.4;
+  });
+
+  // Update glow light
+  beakerGlow.color.setHex(rule.glow);
+  beakerGlow.intensity = 3.0;
+
+  showReaction(rule.desc, rule.glow);
+  setStatus('⚗ REACTION: ' + rule.name.toUpperCase() + ' — 10s animation running...');
+
+  setTimeout(() => {
+    reactionActive = false;
+    beakerGlow.color.setHex(0x7efff5);
+    beakerGlow.intensity = 0.8;
+    liquidLayers.forEach(l => {
+      l.material.emissiveIntensity = 0;
+    });
+    hideReaction();
+  }, 10000);
+}
+
+function showReaction(text, colorHex) {
+  const el = document.getElementById('reaction-display');
+  const hex = '#' + colorHex.toString(16).padStart(6,'0');
+  el.style.borderColor = hex;
+  el.style.color = hex;
+  el.style.boxShadow = `0 0 15px ${hex}`;
+  el.textContent = text;
+  el.style.opacity = '1';
+}
+function hideReaction() {
+  document.getElementById('reaction-display').style.opacity = '0';
+}
+
+function setStatus(msg) {
+  document.getElementById('status-bar').textContent = msg;
+}
+
+function updateContentsPanel() {
+  const el = document.getElementById('beaker-contents');
+  const list = document.getElementById('contents-list');
+  if(beakerContents.length === 0) { el.style.display = 'none'; return; }
+  el.style.display = 'block';
+  list.innerHTML = beakerContents.map(s => {
+    const hex = '#' + s.color.toString(16).padStart(6,'0');
+    return `<div class="content-item" style="color:${hex}">▸ ${s.name}</div>`;
+  }).join('');
+}
+
+// ── ADD SUBSTANCE ─────────────────────────────────────────────────────────
+function addSubstance(substance, type) {
+  // Check already in beaker
+  if(beakerContents.find(s=>s.id===substance.id)) {
+    setStatus(`${substance.name} already in beaker!`);
+    return;
+  }
+
+  setStatus(`Adding ${substance.label}...`);
+  launchSubstance(substance, type);
+
+  beakerContents.push({ id:substance.id, name:substance.name, type, color:substance.color });
+  updateContentsPanel();
+
+  // After launch lands (~1.2s), add to beaker visually
+  setTimeout(() => {
+    if(type === 'elements') {
+      addSolidObject(substance.color);
+    } else {
+      const layer = addLiquidLayer(substance.color, 0.72);
+      if(layer) animateLayerIn(layer);
+    }
+
+    const reaction = checkReactions();
+    if(reaction) {
+      setTimeout(() => triggerReaction(reaction), 500);
+    } else {
+      setStatus(`${substance.name} added. ${beakerContents.length} substance(s) in beaker.`);
+    }
+  }, 1300);
+}
+
+function animateLayerIn(layer) {
+  let t = 0;
+  const interval = setInterval(() => {
+    t += 0.04;
+    if(t >= 1) { t = 1; clearInterval(interval); }
+    const ease = 1 - Math.pow(1-t, 3);
+    layer.material.opacity = layer.userData.targetOpacity * ease;
+    layer.scale.y = ease;
+    layer.geometry.dispose();
+    layer.geometry = new THREE.CylinderGeometry(0.42, 0.42, layer.userData.targetHeight * ease + 0.001, 32);
+  }, 16);
+}
+
+// ── CLEAR BEAKER ──────────────────────────────────────────────────────────
+document.getElementById('clear-btn').addEventListener('click', () => {
+  // Remove liquid layers
+  liquidLayers.forEach(l => { beaker.remove(l); l.geometry.dispose(); l.material.dispose(); });
+  liquidLayers.length = 0;
+  solidObjects.forEach(s => { beaker.remove(s); s.geometry.dispose(); s.material.dispose(); });
+  solidObjects.length = 0;
+  bubbles.forEach(b => { beaker.remove(b); });
+  bubbles.length = 0;
+  vapors.forEach(v => { beaker.remove(v); });
+  vapors.length = 0;
+  beakerContents.length = 0;
+  reactionActive = false;
+  reactionTimer = 0;
+  vaporTimer = 0;
+  beakerGlow.color.setHex(0x7efff5);
+  beakerGlow.intensity = 0.8;
+  updateContentsPanel();
+  hideReaction();
+  setStatus('Beaker cleared. Select a substance to begin.');
+  // Re-enable all buttons
+  document.querySelectorAll('.btn').forEach(b => b.disabled = false);
+});
+
+// ── BUILD UI BUTTONS ───────────────────────────────────────────────────────
+function buildPanel(panelId, substances, type, cssClass) {
+  const panel = document.getElementById(panelId);
+  substances.forEach(sub => {
+    const btn = document.createElement('button');
+    btn.className = `btn ${cssClass}`;
+    btn.textContent = sub.name;
+    btn.title = sub.label;
+    btn.addEventListener('click', () => {
+      addSubstance(sub, type);
+      btn.disabled = true;
+    });
+    panel.appendChild(btn);
+  });
+}
+
+buildPanel('panel-acids',    SUBSTANCES.acids,    'acids',    'acid');
+buildPanel('panel-bases',    SUBSTANCES.bases,    'bases',    'base');
+buildPanel('panel-salts',    SUBSTANCES.salts,    'salts',    'salt');
+buildPanel('panel-water',    SUBSTANCES.water,    'water',    'water');
+buildPanel('panel-elements', SUBSTANCES.elements, 'elements', 'element');
+
+// ── DECORATIVE ELEMENTS ──────────────────────────────────────────────────
+// Flask
+function makeFlask(pos, color) {
+  const g = new THREE.Group();
+  const bodyGeo = new THREE.SphereGeometry(0.2, 12, 12);
+  const bodyMat = new THREE.MeshPhysicalMaterial({ color, transparent:true, opacity:0.35, roughness:0.05 });
+  const body = new THREE.Mesh(bodyGeo, bodyMat); g.add(body);
+  const neckGeo = new THREE.CylinderGeometry(0.07, 0.12, 0.3, 10);
+  const neck = new THREE.Mesh(neckGeo, bodyMat.clone());
+  neck.position.y = 0.24; g.add(neck);
+  g.position.copy(pos); return g;
+}
+scene.add(makeFlask(new THREE.Vector3(-1.6, 0.36, -0.5), 0xff6600));
+scene.add(makeFlask(new THREE.Vector3(1.4, 0.36, -0.6), 0x5566ff));
+scene.add(makeFlask(new THREE.Vector3(-1.2, 0.36, 0.4), 0x44ff88));
+
+// Test tube rack
+{
+  const rackMat = new THREE.MeshStandardMaterial({ color:0x0d2030, roughness:0.5 });
+  const rack = new THREE.Mesh(new THREE.BoxGeometry(0.8,0.05,0.15), rackMat);
+  rack.position.set(1.7, 0.28, 0.5); scene.add(rack);
+  const tubeColors = [0xff4444, 0x44ff88, 0xffcc00, 0x44aaff];
+  tubeColors.forEach((c,i) => {
+    const tgeo = new THREE.CylinderGeometry(0.04,0.04,0.35,10,1,true);
+    const tmat = new THREE.MeshPhysicalMaterial({ color:c, transparent:true, opacity:0.5 });
+    const tube = new THREE.Mesh(tgeo, tmat);
+    tube.position.set(1.4 + i*0.15, 0.47, 0.5); scene.add(tube);
+  });
+}
+
+// ── ANIMATION LOOP ─────────────────────────────────────────────────────────
+let frame = 0;
+
+function animate() {
+  requestAnimationFrame(animate);
+  frame++;
+
+  const t = frame * 0.01;
+
+  // Camera gentle orbit
+  camera.position.x = Math.sin(t * 0.05) * 0.3;
+  camera.position.z = 7 + Math.cos(t * 0.07) * 0.2;
+  camera.lookAt(0, 0.5, 0);
+
+  // Beaker ambient glow pulse
+  beakerGlow.intensity = (reactionActive ? 2.5 : 0.8) + Math.sin(t * 3) * 0.15;
+
+  // Reaction effects
+  if(reactionTimer > 0) {
+    reactionTimer--;
+    if(frame % 3 === 0) spawnBubble();
+    // Color oscillation
+    const pulse = (Math.sin(t * 8) + 1) / 2;
+    liquidLayers.forEach(l => {
+      l.material.emissiveIntensity = 0.2 + pulse * 0.5;
+    });
+  }
+
+  if(vaporTimer > 0) {
+    vaporTimer--;
+    if(frame % 4 === 0) spawnVapor(vaporColor);
+  }
+
+  // Animate bubbles
+  for(let i = bubbles.length - 1; i >= 0; i--) {
+    const b = bubbles[i];
+    b.userData.life++;
+    b.position.y += b.userData.speed;
+    b.position.x += Math.sin(t * 5 + i) * 0.003;
+    b.material.opacity = 0.35 * (1 - b.userData.life / b.userData.maxLife);
+    if(b.position.y > 0.9 || b.userData.life >= b.userData.maxLife) {
+      beaker.remove(b);
+      bubbles.splice(i, 1);
+    }
+  }
+
+  // Animate vapors
+  for(let i = vapors.length - 1; i >= 0; i--) {
+    const v = vapors[i];
+    v.userData.life++;
+    v.position.add(v.userData.vel);
+    v.scale.addScalar(0.008);
+    v.material.opacity = 0.25 * (1 - v.userData.life / v.userData.maxLife);
+    if(v.userData.life >= v.userData.maxLife) {
+      beaker.remove(v);
+      vapors.splice(i, 1);
+    }
+  }
+
+  // Animate flying objects (arced trajectory)
+  for(let i = flyingObjects.length - 1; i >= 0; i--) {
+    const fo = flyingObjects[i];
+    fo.t += fo.speed;
+    if(fo.t >= 1) {
+      scene.remove(fo.mesh);
+      flyingObjects.splice(i, 1);
+      continue;
+    }
+    // Bezier-like arc
+    const mid = new THREE.Vector3(
+      (fo.start.x + fo.end.x) / 2,
+      Math.max(fo.start.y, fo.end.y) + 2.5,
+      (fo.start.z + fo.end.z) / 2
+    );
+    const t1 = fo.t;
+    const t2 = 1 - fo.t;
+    fo.mesh.position.lerpVectors(
+      new THREE.Vector3().lerpVectors(fo.start, mid, t1),
+      new THREE.Vector3().lerpVectors(mid, fo.end, t1),
+      t1
+    );
+    fo.mesh.rotation.y += 0.05;
+    fo.mesh.rotation.x += 0.03;
+  }
+
+  // Solid elements spin gently
+  solidObjects.forEach(s => {
+    s.rotation.y += s.userData.rotSpeed;
+  });
+
+  // Liquid surface ripple during reaction
+  if(reactionActive && liquidLayers.length > 0) {
+    const top = liquidLayers[liquidLayers.length - 1];
+    top.position.y = top.userData.targetY + Math.sin(t * 15) * 0.01;
+  }
+
+  renderer.render(scene, camera);
+}
+
+animate();
+
+// ── RESIZE ─────────────────────────────────────────────────────────────────
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+</script>
+</body>
+</html>
